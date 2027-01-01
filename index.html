@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#050608">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="專為手機單手操作設計的《恐鬼症》（Phasmophobia）零證據局離線推理 PWA 工具">
+
+  <!-- iOS Safari 加入主畫面 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="恐鬼推理">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
+  <link rel="stylesheet" href="./style.css">
+  <title>恐鬼症 0 證據推理助手</title>
+</head>
+<body>
+  <div class="flash-overlay" id="flashOverlay" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- 頂部固定全域控制 -->
+    <header class="top-bar" id="topBar">
+      <div class="top-actions">
+        <div class="brand">
+          <img src="./icon-192.png" alt="恐鬼推理" class="brand-icon" width="28" height="28">
+          <div class="brand-text">
+            <strong>恐鬼 0 證據</strong>
+            <span id="offlineBadge" class="badge-offline">離線就緒</span>
+          </div>
+        </div>
+
+        <button type="button" id="wakeLockBtn" class="btn-ctrl" aria-pressed="false">
+          <span class="ctrl-dot" aria-hidden="true"></span>
+          <span>螢幕常亮</span>
+        </button>
+
+        <button type="button" id="resetBtn" class="btn-ctrl btn-reset">
+          <span>重設本局</span>
+        </button>
+      </div>
+
+      <button type="button" id="mimicToggleBtn" class="mimic-toggle" aria-pressed="false">
+        <span class="mimic-toggle-left">
+          <span class="orb-indicator" aria-hidden="true"></span>
+          <span>0 證據見到靈球（擬態者 The Mimic）</span>
+        </span>
+        <span class="mimic-toggle-state" id="mimicToggleState">關</span>
+      </button>
+
+      <div class="mimic-warning hidden" id="mimicWarning" role="alert">
+        <strong>已鎖定置頂 The Mimic：</strong>每 30–120 秒會切換模仿對象，切勿單靠一次腳步聲排除其他鬼。
+      </div>
+    </header>
+
+    <!-- 中間可捲動操作區 -->
+    <main class="workspace" id="workspace">
+      <!-- 分頁 1：速度 -->
+      <section class="tab-panel active" id="panel-speed" role="tabpanel" aria-labelledby="tab-speed">
+        <div class="panel-heading">
+          <h1>腳步速度篩選</h1>
+          <p>每項支援：符合 ／ 排除 ／ 略過</p>
+        </div>
+
+        <div class="filter-list" id="speedFilters"></div>
+
+        <!-- 腳步聲節拍器 -->
+        <div class="tool-card">
+          <div class="tool-head">
+            <div>
+              <h2>腳步聲節拍器</h2>
+              <p class="tool-sub">跟住獵殺腳步聲連續撳 4 下自動估算 m/s</p>
+            </div>
+            <button type="button" id="bpmResetBtn" class="btn-mini">重測</button>
+          </div>
+
+          <button type="button" id="bpmTapBtn" class="bpm-pad">
+            <span class="bpm-pad-label" id="bpmPadLabel">撳呢度跟節拍（0 / 4）</span>
+            <span class="bpm-dots" id="bpmDots" aria-hidden="true">
+              <i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i>
+            </span>
+          </button>
+
+          <div class="bpm-result" id="bpmResult">
+            <div class="metric-box">
+              <span class="metric-label">估算速度</span>
+              <strong class="metric-value" id="bpmSpeedVal">—</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">節奏</span>
+              <strong class="metric-value" id="bpmRateVal">—</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">建議分類</span>
+              <strong class="metric-value" id="bpmClassVal">—</strong>
+            </div>
+          </div>
+
+          <button type="button" id="bpmApplyBtn" class="btn-apply hidden">套用此速度分類到篩選</button>
+          <p class="tool-note">公式估算（約 115 BPM ≈ 1.7 m/s），誤差請配合 LoS 與實戰聽感核對。</p>
+        </div>
+
+        <!-- Deildegast 雜物減速計算器 -->
+        <div class="tool-card">
+          <div class="tool-head">
+            <div>
+              <h2>Deildegast 雜物減速計算器</h2>
+              <p class="tool-sub">公式：max(0.4, 3.0 − 0.1 × n) m/s（獵殺或十字架後重置）</p>
+            </div>
+            <button type="button" id="clutterResetBtn" class="btn-mini">歸零</button>
+          </div>
+
+          <div class="clutter-readout">
+            <div>
+              <span class="metric-label">已移動唔同雜物</span>
+              <strong class="clutter-count"><span id="clutterCount">0</span> <small>/ 26 件</small></strong>
+            </div>
+            <div class="clutter-speed-wrap">
+              <span class="metric-label">目前估算速度</span>
+              <strong class="clutter-speed" id="clutterSpeed">3.0 m/s</strong>
+            </div>
+          </div>
+
+          <div class="stepper-row">
+            <button type="button" id="clutterMinus" class="btn-step" aria-label="減少 1 件雜物">−1</button>
+            <input type="range" id="clutterSlider" min="0" max="26" value="0" step="1" aria-label="已移動不同雜物數量">
+            <button type="button" id="clutterPlus" class="btn-step" aria-label="增加 1 件雜物">+1</button>
+          </div>
+
+          <div class="clutter-status" id="clutterStatus">開獵最高速（&gt;1.7 m/s）</div>
+        </div>
+      </section>
+
+      <!-- 分頁 2：視線與理智 -->
+      <section class="tab-panel" id="panel-los" role="tabpanel" aria-labelledby="tab-los">
+        <div class="panel-heading">
+          <h1>視線（LoS）與開獵理智</h1>
+          <p>按實戰觀察切換符合 ／ 排除 ／ 略過</p>
+        </div>
+
+        <div class="filter-list" id="losFilters"></div>
+
+        <div class="tool-card">
+          <div class="tool-head">
+            <div>
+              <h2>開獵平均理智滑桿</h2>
+              <p class="tool-sub">拉動滑桿即啟用：篩除上限低於該數值的鬼</p>
+            </div>
+            <button type="button" id="sanityClearBtn" class="btn-mini">略過</button>
+          </div>
+
+          <div class="sanity-display">
+            <span class="sanity-state" id="sanityStateText">未啟用（略過）</span>
+            <strong class="sanity-num" id="sanityNum">50%</strong>
+          </div>
+
+          <input type="range" id="sanitySlider" min="0" max="100" value="50" step="1" aria-label="開獵平均理智百分比">
+
+          <div class="sanity-presets">
+            <button type="button" class="btn-preset" data-sanity="35">35%</button>
+            <button type="button" class="btn-preset" data-sanity="40">40%</button>
+            <button type="button" class="btn-preset" data-sanity="50">50%</button>
+            <button type="button" class="btn-preset" data-sanity="60">60%</button>
+            <button type="button" class="btn-preset" data-sanity="65">65%</button>
+            <button type="button" class="btn-preset" data-sanity="70">70%</button>
+          </div>
+
+          <p class="tool-note">
+            自動保留無視平均理智／個人理智開獵嘅鬼（Demon、Onryo、Banshee、The Mimic）及理智門檻待核對鬼種（Moroi、Obambo、Thaye）。
+          </p>
+        </div>
+      </section>
+
+      <!-- 分頁 3：計時器 -->
+      <section class="tab-panel" id="panel-timer" role="tabpanel" aria-labelledby="tab-timer">
+        <div class="panel-heading">
+          <h1>聖木與獵殺計時器</h1>
+          <p>大掣單手操作，支援震動回饋與螢幕閃光提示</p>
+        </div>
+
+        <div class="timer-options">
+          <button type="button" id="beepToggleBtn" class="btn-mini" aria-pressed="false">提示音：關</button>
+          <span class="tool-note inline-note">iOS Safari 唔支援震動 API，建議開啟閃光／提示音。</span>
+        </div>
+
+        <!-- (a) 聖木致盲計時 -->
+        <article class="timer-card" id="card-blind">
+          <div class="timer-top">
+            <div>
+              <h2>聖木致盲計時</h2>
+              <p class="tool-sub">正計時追蹤致盲時長（至 8.0s）</p>
+            </div>
+            <div class="timer-readout" id="blindReadout">0.0s</div>
+          </div>
+          <div class="milestone-grid cols-4" id="blindMilestones">
+            <div class="milestone" data-sec="4"><strong>4s</strong><span>Gallu 狂暴</span></div>
+            <div class="milestone" data-sec="5"><strong>5s</strong><span>一般</span></div>
+            <div class="milestone" data-sec="6"><strong>6s</strong><span>Gallu 虛弱</span></div>
+            <div class="milestone" data-sec="7.5"><strong>7.5s</strong><span>Moroi</span></div>
+          </div>
+          <div class="timer-bar"><div class="timer-bar-fill" id="blindBar"></div></div>
+          <div class="timer-actions">
+            <button type="button" id="blindStartBtn" class="btn-timer-big">開始／重新致盲</button>
+            <button type="button" id="blindStopBtn" class="btn-timer-sec">停止</button>
+          </div>
+        </article>
+
+        <!-- (b) 聖木防獵倒數 -->
+        <article class="timer-card" id="card-prevent">
+          <div class="timer-top">
+            <div>
+              <h2>聖木防獵倒數</h2>
+              <p class="tool-sub" id="preventSub">目標 180s（已完成 0s）</p>
+            </div>
+            <div class="timer-readout" id="preventReadout">180s</div>
+          </div>
+          <div class="milestone-grid cols-3" id="preventMilestones">
+            <div class="milestone" data-sec="60"><strong>60s</strong><span>Demon</span></div>
+            <div class="milestone" data-sec="90"><strong>90s</strong><span>一般</span></div>
+            <div class="milestone" data-sec="180"><strong>180s</strong><span>Spirit</span></div>
+          </div>
+          <div class="timer-bar"><div class="timer-bar-fill" id="preventBar"></div></div>
+          <div class="timer-actions">
+            <button type="button" id="preventStartBtn" class="btn-timer-big">開始防獵倒數</button>
+            <button type="button" id="preventHuntBtn" class="btn-timer-sec">啱啱開獵</button>
+            <button type="button" id="preventStopBtn" class="btn-timer-sec">重設</button>
+          </div>
+          <div class="timer-insight hidden" id="preventInsight"></div>
+        </article>
+
+        <!-- (c) 獵殺冷卻計時 -->
+        <article class="timer-card" id="card-cooldown">
+          <div class="timer-top">
+            <div>
+              <h2>獵殺冷卻計時</h2>
+              <p class="tool-sub" id="cooldownSub">目標 25s（已過 0.0s）</p>
+            </div>
+            <div class="timer-readout" id="cooldownReadout">25.0s</div>
+          </div>
+          <div class="milestone-grid cols-2" id="cooldownMilestones">
+            <div class="milestone" data-sec="20"><strong>20s</strong><span>Demon</span></div>
+            <div class="milestone" data-sec="25"><strong>25s</strong><span>一般</span></div>
+          </div>
+          <div class="timer-bar"><div class="timer-bar-fill" id="cooldownBar"></div></div>
+          <div class="timer-actions">
+            <button type="button" id="cooldownStartBtn" class="btn-timer-big">開始冷卻計時</button>
+            <button type="button" id="cooldownHuntBtn" class="btn-timer-sec">啱啱再開獵</button>
+            <button type="button" id="cooldownStopBtn" class="btn-timer-sec">重設</button>
+          </div>
+          <div class="timer-insight hidden" id="cooldownInsight"></div>
+        </article>
+      </section>
+
+      <!-- 分頁 4：特徵 -->
+      <section class="tab-panel" id="panel-traits" role="tabpanel" aria-labelledby="tab-traits">
+        <div class="panel-heading">
+          <h1>特殊特徵與行為</h1>
+          <p>快速鎖定或排除高辨識度鬼種</p>
+        </div>
+
+        <!-- 鬼魂性別 -->
+        <div class="filter-row" id="genderRow">
+          <div class="filter-meta">
+            <strong>男性／男模型／男聲</strong>
+            <span>符合即自動排除 Banshee 與 Dayan</span>
+          </div>
+          <div class="tri-group" data-group="gender">
+            <button type="button" class="tri-btn" data-val="match">符合</button>
+            <button type="button" class="tri-btn" data-val="exclude">排除</button>
+            <button type="button" class="tri-btn active" data-val="skip">略過</button>
+          </div>
+        </div>
+
+        <!-- 踩鹽狀態 -->
+        <div class="filter-row salt-card">
+          <div class="filter-meta">
+            <strong>踩鹽狀態</strong>
+            <span>已踩扁排除 Wraith；經過唔踩標示 Wraith／狂暴 Gallu</span>
+          </div>
+          <div class="tri-group" id="saltGroup">
+            <button type="button" class="tri-btn" data-salt="stepped">已踩扁</button>
+            <button type="button" class="tri-btn" data-salt="skipped">經過唔踩</button>
+            <button type="button" class="tri-btn active" data-salt="skip">略過</button>
+          </div>
+          <div class="salt-warning hidden" id="saltWarning" role="status">
+            <strong>提示：</strong>Wraith 永遠唔會踩鹽，但 <strong>Gallu 狂暴狀態</strong>同樣唔會整亂鹽堆（The Mimic 模仿時亦然），建議配合速度與聖木致盲時長確認。
+          </div>
+        </div>
+
+        <div class="filter-list" id="traitFilters"></div>
+      </section>
+
+      <!-- 分頁 5：證據備用 -->
+      <section class="tab-panel" id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence">
+        <div class="panel-heading">
+          <h1>證據篩選（備用）</h1>
+          <p>如局內有部分證據或想核對鬼種，可展開以下 7 項</p>
+        </div>
+
+        <div class="accordion">
+          <button type="button" class="accordion-toggle" id="evidenceAccordionBtn" aria-expanded="false" aria-controls="evidenceBody">
+            <span>
+              <strong>7 項基礎證據</strong>
+              <small id="evidenceActiveBadge">未啟用</small>
+            </span>
+            <span class="chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="accordion-body hidden" id="evidenceBody">
+            <p class="tool-note accordion-note">注意：0 證據局若見到「靈球」，請直接開啟頂部「擬態者 The Mimic」鎖定開關。</p>
+            <div class="filter-list" id="evidenceFilters"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部固定區：5 個拇指分頁 + 候選抽屜列 -->
+    <div class="bottom-dock">
+      <nav class="thumb-tabs" role="tablist" aria-label="篩選分頁">
+        <button type="button" class="tab-btn active" role="tab" id="tab-speed" data-tab="speed" aria-selected="true" aria-controls="panel-speed">
+          <span>速度</span>
+          <i class="tab-dot" id="dot-speed"></i>
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-los" data-tab="los" aria-selected="false" aria-controls="panel-los">
+          <span>視線理智</span>
+          <i class="tab-dot" id="dot-los"></i>
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-timer" data-tab="timer" aria-selected="false" aria-controls="panel-timer">
+          <span>計時器</span>
+          <i class="tab-dot" id="dot-timer"></i>
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-traits" data-tab="traits" aria-selected="false" aria-controls="panel-traits">
+          <span>特徵</span>
+          <i class="tab-dot" id="dot-traits"></i>
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-evidence" data-tab="evidence" aria-selected="false" aria-controls="panel-evidence">
+          <span>證據備用</span>
+          <i class="tab-dot" id="dot-evidence"></i>
+        </button>
+      </nav>
+
+      <button type="button" class="drawer-bar" id="drawerBar" aria-expanded="false" aria-controls="candidateDrawer">
+        <span class="drawer-bar-main">
+          <strong id="candidateCountText">剩餘候選：30 隻</strong>
+          <small id="candidateSubText">點擊展開候選名單與驗證法</small>
+        </span>
+        <span class="drawer-bar-pill" id="drawerBarPill">展開 ▲</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 候選鬼抽屜 -->
+  <div class="drawer-scrim hidden" id="drawerScrim" aria-hidden="true"></div>
+  <section class="candidate-drawer hidden" id="candidateDrawer" aria-label="候選鬼魂清單">
+    <div class="drawer-header">
+      <div>
+        <h2 id="drawerTitle">剩餘候選：30 隻</h2>
+        <p id="drawerSubtitle">按名稱／速度／理智／關鍵驗證法排列</p>
+      </div>
+      <button type="button" id="drawerCloseBtn" class="btn-mini">收起 ▾</button>
+    </div>
+    <div class="candidate-list" id="candidateList"></div>
+  </section>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
